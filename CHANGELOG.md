@@ -1,5 +1,7 @@
 ### Unreleased
-* **BREAKING**: Remove the `facts=`, `enforcement_tolerance=`, and `environment_data=` setters from `ComplianceEngine::Component` and `ComplianceEngine::Collection` (and their subclasses). They did not discard data already computed with the previous value, and a collection did not pass the value on to its components. Set these on the `ComplianceEngine::Data` object instead, which updates every collection and component built from it. The readers are unchanged.
+* **BREAKING**: Remove the `facts=`, `enforcement_tolerance=`, and `environment_data=` setters from `ComplianceEngine::Component` and `ComplianceEngine::Collection` (and their subclasses). They did not discard data already computed with the previous value, and a collection did not pass the value on to its components. Set these on the `ComplianceEngine::Data` object instead, which updates every collection and component built from it. For a component or collection that was not built from a `Data` object, call `invalidate_cache(data)`, which replaces all three values with those of the object passed. The readers are unchanged.
+* **BREAKING**: `ComplianceEngine::Component#component=` is removed and `ComplianceEngine::Collection#collection=` is no longer public. Neither discarded data computed from the previous contents. The readers are unchanged.
+* Fix `ComplianceEngine::Component#add` so that a fragment added after the component's merged data has been read is included in later results
 
 ### 1.2.1 / 2026-12-01
 * Reduce memory use in `ComplianceEngine::Data#check_mapping` by dropping a redundant internal cache that held one entry per check for every profile or CE mapped

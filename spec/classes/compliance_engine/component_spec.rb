@@ -15,6 +15,21 @@ RSpec.describe ComplianceEngine::Component do
     expect(component).not_to respond_to(:facts=, :enforcement_tolerance=, :environment_data=)
   end
 
+  it 'reflects a fragment added after the merged data has been read' do
+    component.add('file0', { 'a' => [1] })
+    expect(component.to_h['a']).to eq([1])
+    component.add('file1', { 'a' => [2] })
+    expect(component.to_h['a']).to eq([1, 2])
+    expect(component.to_a.length).to eq(2)
+  end
+
+  it 'replaces all of its context when the cache is invalidated' do
+    component.invalidate_cache(ComplianceEngine::Data.new(facts: { 'kernel' => 'Linux' }, enforcement_tolerance: 30))
+    component.invalidate_cache(ComplianceEngine::Data.new(facts: { 'kernel' => 'Darwin' }))
+    expect(component.facts).to eq({ 'kernel' => 'Darwin' })
+    expect(component.enforcement_tolerance).to be_nil
+  end
+
   context 'with data' do
     let(:test_data) do
       {
