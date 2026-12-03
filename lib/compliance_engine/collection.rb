@@ -40,11 +40,18 @@ class ComplianceEngine::Collection
     end
   end
 
-  attr_accessor :collection, :facts, :enforcement_tolerance, :environment_data
+  attr_reader :collection, :facts, :enforcement_tolerance, :environment_data
 
-  # Invalidate the cache of computed data
+  # Set the context and invalidate the cache of computed data
   #
-  # @param data [ComplianceEngine::Data, NilClass] the data to initialize the object with
+  # This is the supported way to give context to a collection that was not
+  # built from the ComplianceEngine::Data object now in use.  All three
+  # context values (facts, enforcement_tolerance, and environment_data) are
+  # replaced with those of the object passed, here and on every component
+  # in the collection, so a value that object does not carry is reset to
+  # nil.  Calling it with no argument clears all three.
+  #
+  # @param data [ComplianceEngine::Data, NilClass] the object to take the context from
   # @return [NilClass]
   def invalidate_cache(data = nil)
     context_variables.each { |var| instance_variable_set(var, data&.instance_variable_get(var)) }
@@ -185,6 +192,14 @@ class ComplianceEngine::Collection
   def transform_values(&block)
     to_h.transform_values(&block)
   end
+
+  protected
+
+  # Replace the collection's contents
+  #
+  # Protected because it does not discard data computed from the previous
+  # contents.  #select and #reject use it on a fresh copy, which has none.
+  attr_writer :collection
 
   private
 

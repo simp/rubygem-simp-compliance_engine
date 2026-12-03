@@ -14,11 +14,17 @@ class ComplianceEngine::Component
     @component ||= { key: name, fragments: {} }
   end
 
-  attr_accessor :component, :facts, :enforcement_tolerance, :environment_data
+  attr_reader :component, :facts, :enforcement_tolerance, :environment_data
 
-  # Invalidate the cache of computed data
+  # Set the context and invalidate the cache of computed data
   #
-  # @param data [ComplianceEngine::Data, ComplianceEngine::Collection, NilClass] the data to initialize the object with
+  # This is the supported way to give context to a component that was not
+  # built from a ComplianceEngine::Data object.  All three context values
+  # (facts, enforcement_tolerance, and environment_data) are replaced with
+  # those of the object passed, so a value that object does not carry is
+  # reset to nil.  Calling it with no argument clears all three.
+  #
+  # @param data [ComplianceEngine::Data, ComplianceEngine::Collection, NilClass] the object to take the context from
   # @return [NilClass]
   def invalidate_cache(data = nil)
     context_variables.each { |var| instance_variable_set(var, data&.instance_variable_get(var)) }
@@ -58,10 +64,14 @@ class ComplianceEngine::Component
 
   # Adds a value to the fragments array of the component.
   #
+  # Data already computed from the previous fragments is discarded.
+  #
   # @param value [Object] The value to be added to the fragments array.
   # @return [Object]
   def add(filename, value)
     component[:fragments][filename] = value
+    cache_variables.each { |var| instance_variable_set(var, nil) }
+    value
   end
 
   # Returns an array of fragments from the component
