@@ -1,4 +1,5 @@
-# Create GitHub release, build & publish .gem to rubygems.org and Puppet Forge on SemVer tag push
+# Create GitHub release, build & publish .gem to rubygems.org and Puppet Forge,
+# and build RPMs for the GitHub release on SemVer tag push
 #
 # This workflow's jobs are only triggered in repos under the `simp` organization
 # ------------------------------------------------------------------------------
@@ -13,10 +14,11 @@
 #
 # This pipeline uses the following GitHub Action Secrets:
 #
-#   GitHub Secret variable    Type      Notes
-#   ------------------------  --------  ----------------------------------------
-#   RUBYGEMS_API_KEY          Required
-#   PUPPETFORGE_API_TOKEN     Required
+#   GitHub Secret variable               Type      Notes
+#   -----------------------------------  --------  -----------------------------
+#   RUBYGEMS_API_KEY                     Required
+#   PUPPETFORGE_API_TOKEN                Required
+#   SIMP_AUTO_GITHUB_TOKEN__REPO_SCOPE   Required (dispatches release_rpms.yml)
 #
 # ------------------------------------------------------------------------------
 #
@@ -24,6 +26,10 @@
 #
 # * The CHANGELOG text is altered to remove RPM-style date headers, which don't
 #   render well as markdown on the GitHub release pages
+#
+# * RPMs are built and attached to the GitHub release by release_rpms.yml,
+#   which the build-and-attach-rpms job dispatches.  See that file for the
+#   secrets it uses.
 #
 # * By default, the gem is built and released using the standard rake tasks
 #   from "bundler/gem_tasks".  To override these, create a JSON file at
@@ -38,7 +44,7 @@
 #   All keys are optional.
 #
 ---
-name: 'Tag: Release to GitHub + rubygems.org (no RPMS)'
+name: 'Tag: Release to GitHub w/RPMs + rubygems.org + Puppet Forge'
 
 'on':
   push:
@@ -167,6 +173,40 @@ jobs:
           [[ "$IS_PRERELEASE" == yes ]] && args+=(--prerelease)
 
           gh release create ${args[@]} "$TARGET_TAG"
+
+  build-and-attach-rpms:
+    name: Trigger RPM release
+    needs: [ create-github-release ]
+    if: github.repository_owner == 'simp'
+    runs-on: ubuntu-latest
+    env:
+      TARGET_REPO: ${{ github.repository }}
+    steps:
+      # The build-OS matrix lives in release_rpms.yml (one dispatch builds
+      # every supported EL version) -- see simp/puppetsync#84
+      - name: Trigger RPM release workflow
+        uses: actions/github-script@v9
+        env:
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
+          TARGET_TAG: ${{ needs.create-github-release.outputs.tag }}
+        with:
+          github-token: ${{ secrets.SIMP_AUTO_GITHUB_TOKEN__REPO_SCOPE }}
+          script: |
+            console.log( `== Building tag: '${ process.env.TARGET_TAG }'` )
+            const [owner, repo] = process.env.TARGET_REPO.split('/')
+            await github.request('POST /repos/{owner}/{repo}/actions/workflows/{workflow_id}/dispatches', {
+              owner: owner,
+              repo: repo,
+              workflow_id: 'release_rpms.yml',
+              ref: process.env.DEFAULT_BRANCH,
+              inputs: {
+                release_tag: process.env.TARGET_TAG,
+                clean: 'no',
+                clobber: 'yes'
+              }
+            }).then((result) => {
+              console.log( `== Submitted workflow dispatch to build RPMs: status ${result.status}` )
+            })
 
   deploy-rubygem:
     name: Deploy RubyGem Release
