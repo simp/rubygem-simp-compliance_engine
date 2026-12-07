@@ -63,7 +63,11 @@ module ComplianceEngine
     end
   end
 
-  # Recursively freeze a Hash or Array and all nested objects.
+  # Recursively freeze a Hash or Array and the values nested within it.
+  #
+  # Hash keys are not visited (String keys are always frozen), and an object
+  # that is not a Hash, an Array, or a String is frozen without looking
+  # inside it.
   #
   # String values are also interned (deduplicated), so that only one copy of
   # each distinct string is kept.  Compliance data repeats the same control,
@@ -72,9 +76,9 @@ module ComplianceEngine
   #
   # @api private
   # @param obj [Object] the object to freeze
-  # @return [Object] the frozen object; a String or an already-frozen Hash or
-  #   Array is returned as a different object, everything else is frozen
-  #   in-place
+  # @return [Object] the frozen object; a String that is not yet interned or
+  #   a Hash or Array that is already frozen is returned as a different
+  #   object, everything else is frozen in-place
   def self.deep_freeze(obj)
     case obj
     when Hash

@@ -90,9 +90,9 @@ class ComplianceEngine::Component
 
   # Returns the merged data from the component
   #
-  # The Hash and everything nested within it is frozen.  Use
-  # `Marshal.load(Marshal.dump(component.to_h))` to get a copy that can be
-  # changed.
+  # The Hash and every Hash, Array, and String value nested within it is
+  # frozen.  Use `Marshal.load(Marshal.dump(component.to_h))` to get a copy
+  # that can be changed.
   #
   # @return [Hash] merged data
   def to_h
@@ -331,12 +331,15 @@ class ComplianceEngine::Component
 
   # Returns a merged view of the component fragments
   #
-  # The result is deeply frozen, which lets copies of the component share
-  # it (see #initialize_copy) instead of each merging the fragments again.
+  # The result is frozen, with its strings interned: every nested Hash,
+  # Array, and String value is frozen.  (Hash keys are left as they are;
+  # String keys are always frozen.)  That lets copies of the component
+  # share it (see #initialize_copy) instead of each merging the fragments
+  # again.
   # Each fragment is copied before it is merged, so the fragments themselves
   # are never changed or referenced by the result.
   #
-  # @return [Hash] the element of the component (deeply frozen)
+  # @return [Hash] the element of the component (frozen, with strings interned)
   def element
     return @element unless @element.nil?
 

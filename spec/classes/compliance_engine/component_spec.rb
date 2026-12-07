@@ -112,20 +112,6 @@ RSpec.describe ComplianceEngine::Component do
     end
   end
 
-  # ---------------------------------------------------------------------------
-  # Frozen fragment merging
-  #
-  # DataLoader deep-freezes all parsed data so that source compliance data is
-  # treated as read-only once loaded.  Without the fix, even a single
-  # deeply-frozen fragment could trigger a FrozenError in DeepMerge.deep_merge!:
-  # when a fragment has a hash-valued setting (e.g. settings => { value => { ... } }),
-  # deep_merge! shallow-dups the outer settings hash before merging but leaves the
-  # inner value hash as a frozen reference.  Recursing into that frozen inner hash
-  # and trying to assign into it raised FrozenError.
-  #
-  # Component#element deep-copies each fragment via Marshal before passing it to
-  # deep_merge! so that all nested hash references are mutable copies.
-  # ---------------------------------------------------------------------------
   describe 'frozen merged data' do
     subject(:component) do
       c = described_class.new('key')
@@ -174,6 +160,20 @@ RSpec.describe ComplianceEngine::Component do
     end
   end
 
+  # ---------------------------------------------------------------------------
+  # Frozen fragment merging
+  #
+  # DataLoader deep-freezes all parsed data so that source compliance data is
+  # treated as read-only once loaded.  Without the fix, even a single
+  # deeply-frozen fragment could trigger a FrozenError in DeepMerge.deep_merge!:
+  # when a fragment has a hash-valued setting (e.g. settings => { value => { ... } }),
+  # deep_merge! shallow-dups the outer settings hash before merging but leaves the
+  # inner value hash as a frozen reference.  Recursing into that frozen inner hash
+  # and trying to assign into it raised FrozenError.
+  #
+  # Component#element deep-copies each fragment via Marshal before passing it to
+  # deep_merge! so that all nested hash references are mutable copies.
+  # ---------------------------------------------------------------------------
   describe 'merging frozen fragments' do
     let(:deeply_frozen_fragment) do
       # DataLoader.new deep-freezes the entire structure, including the nested
