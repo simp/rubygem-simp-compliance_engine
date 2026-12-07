@@ -38,27 +38,34 @@ class ComplianceEngine::Component
   # fragments hash nested within it) would be shared between the source
   # and the copy.  Calling add on either would write into the same
   # fragments hash, making new fragments visible on both objects.
-  # Pre-computed @element and @fragments caches would also be shared,
-  # returning stale fact-filtered results on the copy even after facts
-  # are changed.
-  #
   # Duping @component and its inner fragments hash ensures each copy has
-  # an independent fragment store.  Cache variables are cleared so each
-  # copy rebuilds them lazily from its own fragments on first access.
+  # an independent fragment store.
   #
   # A fragment that is deeply frozen (as everything loaded through a
   # ComplianceEngine::DataLoader is) cannot be mutated through either
   # object, so the copy references it instead of deep-copying it.  Any
   # other fragment is deep-copied so nested values stay independent.
   #
+  # A copy starts with the same context and fragments as its source, so
+  # the merged element and the confined fragments already computed by the
+  # source are still correct for it.  Both are frozen, and #add and
+  # #invalidate_cache replace them rather than changing them, so the copy
+  # keeps referencing them when it shares every fragment with the source.
+  # Everything else that was cached is cleared and rebuilt on first access.
+  #
   # @return [NilClass]
   def initialize_copy(_source)
     super
+    shared = true
     @component = @component.dup
     @component[:fragments] = @component[:fragments].transform_values do |fragment|
-      deep_frozen?(fragment) ? fragment : Marshal.load(Marshal.dump(fragment))
+      next fragment if deep_frozen?(fragment)
+
+      shared = false
+      Marshal.load(Marshal.dump(fragment))
     end
-    cache_variables.each { |var| instance_variable_set(var, nil) }
+    kept = shared ? [:@element, :@fragments] : []
+    (cache_variables - kept).each { |var| instance_variable_set(var, nil) }
     nil
   end
 
@@ -82,6 +89,10 @@ class ComplianceEngine::Component
   end
 
   # Returns the merged data from the component
+  #
+  # The Hash and every Hash, Array, and String value nested within it is
+  # frozen.  Use `Marshal.load(Marshal.dump(component.to_h))` to get a copy
+  # that can be changed.
   #
   # @return [Hash] merged data
   def to_h
@@ -289,47 +300,55 @@ class ComplianceEngine::Component
 
   # Returns the fragments of the component after confinement
   #
-  # @return [Hash] the fragments of the component
+  # @return [Hash] the fragments of the component (frozen)
   def fragments
     return @fragments unless @fragments.nil?
 
-    @fragments ||= {}
+    confined = {}
 
     component[:fragments].each do |filename, fragment|
       # If none of the confinable data is present in the object,
       # ignore confinement data entirely.
       if facts.nil? && enforcement_tolerance.nil? && environment_data.nil?
-        @fragments[filename] = fragment
+        confined[filename] = fragment
         next
       end
 
       # If no confine data is present in the fragment, include it.
       if !fragment.key?('confine') && !fragment.key?('remediation')
-        @fragments[filename] = fragment
+        confined[filename] = fragment
         next
       end
 
       next if confine_away?(fragment)
       next if risk_too_high?(fragment)
 
-      @fragments[filename] = fragment
+      confined[filename] = fragment
     end
 
-    @fragments
+    @fragments = confined.freeze
   end
 
   # Returns a merged view of the component fragments
   #
-  # @return [Object] the element of the component
+  # The result is frozen, with its strings interned: every nested Hash,
+  # Array, and String value is frozen.  (Hash keys are left as they are;
+  # String keys are always frozen.)  That lets copies of the component
+  # share it (see #initialize_copy) instead of each merging the fragments
+  # again.
+  # Each fragment is copied before it is merged, so the fragments themselves
+  # are never changed or referenced by the result.
+  #
+  # @return [Hash] the element of the component (frozen, with strings interned)
   def element
     return @element unless @element.nil?
 
-    @element = {}
+    merged = {}
 
     fragments.each_value do |fragment|
-      @element = DeepMerge.deep_merge!(Marshal.load(Marshal.dump(fragment)), @element)
+      merged = DeepMerge.deep_merge!(Marshal.load(Marshal.dump(fragment)), merged)
     end
 
-    @element
+    @element = ComplianceEngine.deep_freeze(merged)
   end
 end

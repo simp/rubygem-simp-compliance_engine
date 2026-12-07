@@ -112,6 +112,54 @@ RSpec.describe ComplianceEngine::Component do
     end
   end
 
+  describe 'frozen merged data' do
+    subject(:component) do
+      c = described_class.new('key')
+      c.add('file0', { 'title' => 'Title'.dup, 'controls' => { 'control_a' => true }, 'oval-ids' => ['oval:a'.dup] })
+      c.add('file1', { 'controls' => { 'control_b' => true }, 'oval-ids' => ['oval:b'.dup] })
+      c
+    end
+
+    it 'returns a deeply frozen Hash from #to_h' do
+      expect(component.to_h).to be_frozen
+      expect(component.to_h['controls']).to be_frozen
+      expect(component.to_h['oval-ids']).to be_frozen
+      expect(component.to_h['oval-ids']).to all(be_frozen)
+      expect(component.to_h['title']).to be_frozen
+    end
+
+    it 'does not allow the merged data to be changed' do
+      expect { component.to_h['new'] = 1 }.to raise_error(FrozenError)
+      expect { component.controls['control_c'] = true }.to raise_error(FrozenError)
+      expect { component.oval_ids << 'oval:c' }.to raise_error(FrozenError)
+    end
+
+    it 'returns the same object each time' do
+      first = component.to_h
+      expect(component.to_h).to be(first)
+    end
+
+    it 'can be deep-copied to get data that can be changed' do
+      copy = Marshal.load(Marshal.dump(component.to_h))
+      copy['controls']['control_c'] = true
+      expect(copy['controls'].keys).to contain_exactly('control_a', 'control_b', 'control_c')
+      expect(component.controls.keys).to contain_exactly('control_a', 'control_b')
+    end
+
+    it 'does not freeze fragments that were added unfrozen' do
+      component.to_h
+      expect(component.to_a).to all(satisfy { |fragment| !fragment.frozen? })
+      expect(component.to_a.first['oval-ids']).not_to be_frozen
+    end
+
+    it 'keeps a single copy of equal strings from different fragments' do
+      c = described_class.new('key')
+      c.add('file0', { 'a' => ['same'.dup] })
+      c.add('file1', { 'b' => ['same'.dup] })
+      expect(c.to_h['a'].first).to be(c.to_h['b'].first)
+    end
+  end
+
   # ---------------------------------------------------------------------------
   # Frozen fragment merging
   #
@@ -280,6 +328,47 @@ RSpec.describe ComplianceEngine::Component do
         src.add('file_cyclic', fragment)
         copy = src.public_send(copy_method)
         expect(copy.to_a.first).to be(fragment)
+      end
+
+      # --- sharing computed data ---
+
+      it 'shares merged data already computed by the source when every fragment is shared' do
+        src = described_class.new('frozen_key')
+        src.add('file_a', { 'x' => { 'y' => ['a'].freeze }.freeze }.freeze)
+        src.add('file_b', { 'x' => { 'y' => ['b'].freeze }.freeze }.freeze)
+        element = src.to_h
+        copy = src.public_send(copy_method)
+        expect(copy.to_h).to be(element)
+      end
+
+      it 'does not share merged data when a fragment had to be deep-copied' do
+        # `source` holds unfrozen fragments, which a copy deep-copies.
+        element = source.to_h
+        expect(copy1.to_h).to eq(element)
+        expect(copy1.to_h).not_to be(element)
+      end
+
+      it 'leaves the merged data of the source alone when a copy gets a new context' do
+        src = described_class.new('frozen_key')
+        src.add('file_any', { 'merge_key' => ['any'].freeze }.freeze)
+        src.add('file_linux', { 'confine' => { 'kernel' => 'Linux' }.freeze, 'merge_key' => ['linux'].freeze }.freeze)
+        element = src.to_h
+        copy = src.public_send(copy_method)
+        copy.invalidate_cache(ComplianceEngine::Data.new(facts: { 'kernel' => 'Darwin' }))
+        expect(copy.to_h['merge_key']).to eq(['any'])
+        expect(src.to_h).to be(element)
+        expect(src.to_h['merge_key']).to contain_exactly('any', 'linux')
+      end
+
+      it 'leaves the merged data of the source alone when a fragment is added to a copy' do
+        src = described_class.new('frozen_key')
+        src.add('file_a', { 'merge_key' => ['a'].freeze }.freeze)
+        element = src.to_h
+        copy = src.public_send(copy_method)
+        copy.add('file_b', { 'merge_key' => ['b'].freeze }.freeze)
+        expect(copy.to_h['merge_key']).to contain_exactly('a', 'b')
+        expect(src.to_h).to be(element)
+        expect(src.to_h['merge_key']).to eq(['a'])
       end
 
       it 'mutating a nested value in a copy fragment does not affect the source' do

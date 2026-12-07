@@ -11,6 +11,30 @@ RSpec.describe ComplianceEngine::Check do
     expect(check).to be_instance_of(described_class)
   end
 
+  describe '#hiera' do
+    before(:each) do
+      check.add('file0', { 'type' => 'puppet-class-parameter', 'settings' => { 'parameter' => 'test_module::param', 'value' => ['a'] } })
+    end
+
+    it 'returns the parameter and its value' do
+      expect(check.hiera).to eq({ 'test_module::param' => ['a'] })
+    end
+
+    it 'returns frozen data' do
+      expect(check.hiera).to be_frozen
+      expect(check.hiera['test_module::param']).to be_frozen
+      expect(check.settings).to be_frozen
+    end
+
+    it 'is recomputed on a copy that is given another fragment' do
+      check.hiera
+      copy = check.dup
+      copy.add('file1', { 'settings' => { 'value' => ['b'] } })
+      expect(copy.hiera).to eq({ 'test_module::param' => ['a', 'b'] })
+      expect(check.hiera).to eq({ 'test_module::param' => ['a'] })
+    end
+  end
+
   context 'with data' do
     let(:test_data) do
       {

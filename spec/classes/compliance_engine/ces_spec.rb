@@ -44,6 +44,37 @@ RSpec.describe ComplianceEngine::Ces do
         ces.select { |k, _| k == 'ce_one' } # rubocop:disable Style/HashSlice
         expect(ces.keys).to contain_exactly('ce_one', 'ce_two', 'ce_three')
       end
+
+      it 'calls the block with the components of the original collection' do
+        seen = {}
+        ces.select { |k, v| seen[k] = v }
+        expect(seen.keys).to contain_exactly('ce_one', 'ce_two', 'ce_three')
+        seen.each { |k, v| expect(v).to be(ces[k]) }
+      end
+
+      it 'returns independent copies of the selected components' do
+        result = ces.select { |k, _| k == 'ce_one' } # rubocop:disable Style/HashSlice
+        expect(result['ce_one']).not_to be(ces['ce_one'])
+        expect(result['ce_one'].to_h).to eq(ces['ce_one'].to_h)
+        result['ce_one'].add('new_file', { 'title' => 'Changed' })
+        expect(ces['ce_one'].title).to eq('CE One')
+      end
+
+      it 'copies only the selected components' do
+        ces.each_value { |ce| allow(ce).to receive(:dup).and_call_original }
+        ces.select { |k, _| k == 'ce_one' } # rubocop:disable Style/HashSlice
+        expect(ces['ce_one']).to have_received(:dup).once
+        expect(ces['ce_two']).not_to have_received(:dup)
+        expect(ces['ce_three']).not_to have_received(:dup)
+      end
+
+      it 'keeps the context of the original collection' do
+        data = ComplianceEngine::Data.new(ComplianceEngine::DataLoader.new(compliance_data), facts: { 'kernel' => 'Linux' }, enforcement_tolerance: 30)
+        result = data.ces.select { |k, _| k == 'ce_one' } # rubocop:disable Style/HashSlice
+        expect(result.facts).to eq({ 'kernel' => 'Linux' })
+        expect(result.enforcement_tolerance).to eq(30)
+        expect(result['ce_one'].facts).to eq({ 'kernel' => 'Linux' })
+      end
     end
 
     describe '#reject' do
@@ -55,6 +86,22 @@ RSpec.describe ComplianceEngine::Ces do
       it 'excludes the rejected keys' do
         result = ces.reject { |k, _| k == 'ce_one' }
         expect(result.keys).to contain_exactly('ce_two', 'ce_three')
+      end
+
+      it 'calls the block with the components of the original collection' do
+        seen = {}
+        ces.reject do |k, v|
+          seen[k] = v
+          false
+        end
+        expect(seen.keys).to contain_exactly('ce_one', 'ce_two', 'ce_three')
+        seen.each { |k, v| expect(v).to be(ces[k]) }
+      end
+
+      it 'returns independent copies of the components it keeps' do
+        result = ces.reject { |k, _| k == 'ce_one' }
+        expect(result['ce_two']).not_to be(ces['ce_two'])
+        expect(result['ce_two'].to_h).to eq(ces['ce_two'].to_h)
       end
 
       it 'does not modify the original collection' do

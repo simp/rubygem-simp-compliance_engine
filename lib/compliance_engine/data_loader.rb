@@ -33,7 +33,7 @@ class ComplianceEngine::DataLoader
   def data=(value)
     raise ComplianceEngine::Error, 'Data must be a hash' unless value.is_a?(Hash)
 
-    @data = deep_freeze(value)
+    @data = ComplianceEngine.deep_freeze(value)
     changed
     notify_observers(self)
   end
@@ -49,40 +49,5 @@ class ComplianceEngine::DataLoader
 
     require 'securerandom'
     @key = "#{data.class}:#{SecureRandom.uuid}"
-  end
-
-  private
-
-  # Recursively freezes a Hash or Array and all nested objects.
-  #
-  # Parsed compliance data is read-only once loaded; deep-freezing it makes
-  # that invariant explicit and surfaces any accidental in-place mutation
-  # immediately as a FrozenError rather than silent data corruption.
-  #
-  # String values are also interned (deduplicated).  Compliance data repeats
-  # the same control, CE, and parameter names many times across files, and
-  # the parsers allocate a new String for every occurrence that is not a
-  # Hash key.  Interning them keeps a single copy of each distinct string.
-  #
-  # @param obj [Object] the object to freeze
-  # @return [Object] the frozen object; a String or an already-frozen Hash or
-  #   Array is returned as a different object, everything else is frozen
-  #   in-place
-  def deep_freeze(obj)
-    case obj
-    when Hash
-      # A frozen container cannot have its values replaced with interned
-      # strings, so it is replaced with a frozen copy instead.
-      return obj.transform_values { |v| deep_freeze(v) }.freeze if obj.frozen?
-
-      obj.transform_values! { |v| deep_freeze(v) }
-    when Array
-      return obj.map { |v| deep_freeze(v) }.freeze if obj.frozen?
-
-      obj.map! { |v| deep_freeze(v) }
-    when String
-      return -obj
-    end
-    obj.freeze
   end
 end
