@@ -63,23 +63,35 @@ module ComplianceEngine
     end
   end
 
-  # Recursively freeze a Hash, Array, and all nested objects.
+  # Recursively freeze a Hash or Array and all nested objects.
   #
+  # String values are also interned (deduplicated), so that only one copy of
+  # each distinct string is kept.  Compliance data repeats the same control,
+  # CE, and parameter names many times, and parsing or copying it allocates a
+  # new String for every occurrence that is not a Hash key.
+  #
+  # @api private
   # @param obj [Object] the object to freeze
-  # @return [Object] the frozen object
+  # @return [Object] the frozen object; a String or an already-frozen Hash or
+  #   Array is returned as a different object, everything else is frozen
+  #   in-place
   def self.deep_freeze(obj)
     case obj
     when Hash
-      obj.each do |k, v|
-        deep_freeze(k)
-        deep_freeze(v)
-      end
+      # A frozen container cannot have its values replaced with interned
+      # strings, so it is replaced with a frozen copy instead.
+      return obj.transform_values { |v| deep_freeze(v) }.freeze if obj.frozen?
+
+      obj.transform_values! { |v| deep_freeze(v) }
     when Array
-      obj.each { |v| deep_freeze(v) }
+      return obj.map { |v| deep_freeze(v) }.freeze if obj.frozen?
+
+      obj.map! { |v| deep_freeze(v) }
+    when String
+      return -obj
     end
     obj.freeze
   end
-  private_class_method :deep_freeze
 
   # Install a PuppetLogger unless a logger has already been explicitly configured.
   # Extracted so the behaviour can be unit-tested without reloading enforcement.rb.

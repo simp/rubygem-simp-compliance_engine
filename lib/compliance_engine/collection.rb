@@ -161,28 +161,30 @@ class ComplianceEngine::Collection
 
   # Select values in the collection
   #
+  # The block is called with the components of this collection.  The
+  # collection returned holds independent copies of those it selects.
+  #
   # @param block [Proc] the block to execute
   # @return [ComplianceEngine::Collection, Enumerator] the filtered collection or an Enumerator when no block is given
   def select(&block)
     return to_enum(:select) unless block_given?
 
-    result = dup
-    result.collection = result.to_h.select(&block)
-    result
+    filtered(to_h.select(&block))
   end
 
   alias filter select
 
   # Filter out values in the collection
   #
+  # The block is called with the components of this collection.  The
+  # collection returned holds independent copies of those it keeps.
+  #
   # @param block [Proc] the block to execute
   # @return [ComplianceEngine::Collection, Enumerator] the filtered collection or an Enumerator when no block is given
   def reject(&block)
     return to_enum(:reject) unless block_given?
 
-    result = dup
-    result.collection = result.to_h.reject(&block)
-    result
+    filtered(to_h.reject(&block))
   end
 
   # Transform values in the collection
@@ -202,6 +204,21 @@ class ComplianceEngine::Collection
   attr_writer :collection
 
   private
+
+  # Build a collection of the same class and context holding copies of the
+  # given components
+  #
+  # Only the components given are copied, so filtering a large collection
+  # down to a few members does not copy the ones left out.
+  #
+  # @param members [Hash] the components to copy, by name
+  # @return [ComplianceEngine::Collection]
+  def filtered(members)
+    result = self.class.allocate
+    context_variables.each { |var| result.instance_variable_set(var, instance_variable_get(var)) }
+    result.collection = members.transform_values(&:dup)
+    result
+  end
 
   # Get the context variables
   #

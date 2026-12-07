@@ -19,7 +19,7 @@ class ComplianceEngine::Check < ComplianceEngine::Component
 
     return @hiera = nil unless type == 'puppet-class-parameter'
 
-    @hiera = { settings['parameter'] => settings['value'] }
+    @hiera = { settings['parameter'] => settings['value'] }.freeze
   end
 
   # Returns the type of the check
